@@ -227,6 +227,7 @@ yarn-debug.log
 yarn-error.log
 .pnpm-store/
 .npm/
+<<<<<<< HEAD
 *.tsbuildinfo
 
 
@@ -235,3 +236,5 @@ demo/*/include
 demo/*/lib
 */protoc.pb.cc
 */protoc.pb.h
+=======
+
