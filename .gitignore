@@ -236,7 +236,7 @@ demo/*/include
 demo/*/lib
 */protoc.pb.cc
 */protoc.pb.h
-include/*
-lib/*
+*/include/*
+*/lib/*
 =======
 
