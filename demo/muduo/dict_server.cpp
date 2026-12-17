@@ -1,6 +1,6 @@
-#include "include/muduo/net/TcpServer.h"
-#include "include/muduo/net/EventLoop.h"
-#include "include/muduo/net/TcpConnection.h"
+#include "../include/muduo/net/TcpServer.h"
+#include "../include/muduo/net/EventLoop.h"
+#include "../include/muduo/net/TcpConnection.h"
 #include <iostream>
 #include <functional>
 #include <string>
@@ -9,7 +9,7 @@
 class DictServer
 {
 public:
-    DictServer(uint32_t port) : _tcpserver(&_enevtloop, muduo::net::InetAddress(port), "Name", muduo::net::TcpServer::kNoReusePort)
+    DictServer(uint32_t port) : _tcpserver(&_enevtloop, muduo::net::InetAddress("0.0.0.0",port), "Name", muduo::net::TcpServer::kNoReusePort)
     {
         _tcpserver.setConnectionCallback(std::bind(&DictServer::OnConnection, this, std::placeholders::_1));
 
