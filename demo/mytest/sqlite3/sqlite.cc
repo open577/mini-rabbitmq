@@ -1,46 +1,35 @@
-#include <iostream>
-#include <sqlite3.h>
-#include <string>
+#include "sqlite.h"
+#include <assert.h>
+#include <vector>
 
-class SQLite
+int student_cb(void *ags,int count,char **result,char **filename)
 {
-public:
-    typedef int (*CallBack)(void *, int, char **, char **);
-    SQLite(const std::string &dbname) : _sqlite(nullptr), _dbname(dbname)
-    {
-    }
+    std::vector<std::string> *arr=static_cast<std::vector<std::string>*>(ags);
+    arr->push_back(result[0]);
+    return 0;
+}
+const std::string name="test.db";
+int main()
+{
+    SQLite sql(name);
+    sql.open();
+    const std::string ct="create table if not exists student(id int primary key,name varchar(10),gender varchar(2));";
+    
+    sql.exce(ct,nullptr,nullptr);
 
-    bool open(int safe_leve = SQLITE_OPEN_FULLMUTEX) // 串行化
-    {
-        int ret = sqlite3_open_v2(_dbname.c_str(), &_sqlite, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | safe_leve, nullptr);
-        if (ret != SQLITE_OK)
-        {
-            std::cout << "数据库 " << _dbname << " 创建或打开失败：" << std::endl;
-            std::cout << "错误码：" << sqlite3_errmsg(_sqlite);
-            return false;
-        }
-        return true;
-    }
+    const std::string insert="insert into student values(1,'张三','男');";
+    sql.exce(insert,nullptr,nullptr);
+    
+    const std::string insert2="insert into student values(2,'李四','男');";
+    sql.exce(insert2,nullptr,nullptr);
 
-    bool exce(const std::string &sql, CallBack cb, void *ags)
+    const std::string select="select name from student;";
+    std::vector<std::string> table;
+    assert(sql.exce(select,student_cb,static_cast<void*>(&table)));
+    for(auto name:table)
     {
-        int ret = sqlite3_exec(_sqlite, _dbname.c_str(), cb, ags, nullptr);
-        if (ret != SQLITE_OK)
-        {
-            std::cout << "数据库命令 " << sql << " 执行失败：" << std::endl;
-            std::cout << "错误码：" << sqlite3_errmsg(_sqlite);
-            return false;
-        }
-        std::cout<<"命令执行成功"<<std::endl;
-        return true;
+        std::cout<<name<<std::endl;
     }
-
-    void close()
-    {
-        sqlite3_close_v2(_sqlite);
-    }
-
-private:
-    sqlite3 *_sqlite;
-    std::string _dbname;
-};
+    sql.close();
+    return 0;
+}
