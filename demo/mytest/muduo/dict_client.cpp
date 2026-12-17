@@ -11,7 +11,7 @@ class DictClient
 {
 public:
     DictClient(const std::string &sip, const int &sport)
-        : _loop(),_client(_loop.startLoop(), muduo::net::InetAddress(sip, sport), "client"), _latch(1)
+        : _loop(), _client(_loop.startLoop(), muduo::net::InetAddress(sip, sport), "client"), _latch(1)
     {
         _client.setConnectionCallback(std::bind(&DictClient::OnConnection, this, std::placeholders::_1));
         _client.setMessageCallback(std::bind(&DictClient::OnMessage, this,
@@ -24,12 +24,23 @@ public:
         _client.connect();
         _latch.wait();
     }
+    // bool send(const std::string &mes)
+    // {
+    //     std::cout<<"send"<<std::endl;
+    //     if (_connection->connected())
+    //     {
+    //         _connection->send(mes);
+    //         return true;
+    //     }
+    //     return false;
+    // }
+
     bool send(const std::string &mes)
     {
-        std::cout<<"send"<<std::endl;
-        if (_connection->connected())
+        auto conn = _connection; // 拷贝一份，避免竞态
+        if (conn && conn->connected())
         {
-            _connection->send(mes);
+            conn->send(mes);
             return true;
         }
         return false;
@@ -39,6 +50,7 @@ public:
         if (conn->connected())
         {
             _connection = conn;
+            _latch.countDown();
         }
         else
             _connection.reset();
@@ -64,8 +76,8 @@ int main()
     DictClient diec("127.0.0.1", 8085);
     diec.connect();
     std::string mes;
-    std::cout<<"请输入"<<std::endl;
-    std::getline(std::cin,mes);
+    std::cout << "请输入" << std::endl;
+    std::getline(std::cin, mes);
     std::cin >> mes;
     diec.send(mes);
     return 0;
