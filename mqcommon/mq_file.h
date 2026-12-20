@@ -12,10 +12,10 @@
 
 namespace mymq
 {
-    class file
+    class File
     {
     public:
-        file(const std::string &name) : _filename(name)
+        File(const std::string &name) : _filename(name)
         {
         }
 
@@ -86,33 +86,33 @@ namespace mymq
             fs.close();
             return true;
         }
-        bool createfile()
+        static bool createfile(const std::string &filename)
         {
-            std::fstream ofs(_filename, std::ios::binary | std::ios::out);
+            std::fstream ofs(filename, std::ios::binary | std::ios::out);
             if (ofs.is_open() == false)
             {
-                ELOG("%s 文件打开失败！", _filename.c_str());
+                ELOG("%s 文件打开失败！", filename.c_str());
                 return false;
             }
             ofs.close();
             return true;
         }
-        bool removefile(const std::string &name)
+        static bool removefile(const std::string &name)
         {
             return (::remove(name.c_str()) == 0);
         }
-        bool createdir(const std::string &path)
+        static bool createdir(const std::string &path)
         {
-            size_t slow, pos = 0;
+            size_t slow=0, pos;
             while (slow < path.size())
             {
                 size_t pos = path.find("/", slow);
                 if (pos == std::string::npos)
                 {
-                    return (mkdir("./", 0775) == 0);
+                    return (mkdir(path.c_str(), 0775) == 0);
                 }
 
-                size_t ret=mkdir(path.substr(slow, pos).c_str(), 0775);
+                size_t ret=mkdir(path.substr(0, pos).c_str(), 0775);
                 if (ret != 0 && errno != EEXIST)
                 {
                     ELOG("创建目录 %s 失败: %s", path.substr(slow, pos).c_str(), strerror(errno));
@@ -122,9 +122,9 @@ namespace mymq
             }
             return true;
         }
-        bool removedir(const std::string &path)
+        static bool removedir(const std::string &path)
         {
-            std::string rm="rm -rf"+path;
+            std::string rm="rm -rf "+path;
             return (system(rm.c_str())==-1);
         }
         bool rename(const std::string &nname)
@@ -133,7 +133,7 @@ namespace mymq
         }
         static std::string parentdir(const std::string &filename)
         {
-            size_t pos = filename.find_last_of("./");
+            size_t pos = filename.find_last_of("/");
             if (pos == std::string::npos)
             {
                 return "./";

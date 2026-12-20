@@ -12,7 +12,7 @@ namespace mymq
 #define DEFAULT_LEVEL DBG_LEVEL
 #define LOG(lev_str, level, format, ...)                                                              \
     {                                                                                                 \
-        if (level > DEFAULT_LEVEL)                                                                    \
+        if (level >= DEFAULT_LEVEL)                                                                    \
         {                                                                                             \
             time_t now = time(nullptr);                                                               \
             struct tm *tm = localtime(&now);                                                          \
