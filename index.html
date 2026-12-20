@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>bitmq Protobuf 结构可视化</title>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#1a2129; --panel2:#222b35; --line:#3a4756;
+    --txt:#e6edf3; --sub:#9aa7b4; --accent:#4cc2ff; --accent2:#7ee2b8;
+    --enum:#f0b75a; --msg:#6aa8ff; --field:#c9d4df; --num:#8b98a5;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:"Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    background:var(--bg); color:var(--txt); padding:32px 20px; line-height:1.6;
+  }
+  .wrap{max-width:1080px;margin:0 auto}
+  header{margin-bottom:28px}
+  header h1{font-size:24px;margin-bottom:6px}
+  header p{color:var(--sub);font-size:14px}
+  .meta{display:flex;gap:16px;margin-top:12px;flex-wrap:wrap}
+  .meta span{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px}
+  .meta b{color:var(--accent)}
+
+  .legend{display:flex;gap:18px;flex-wrap:wrap;margin:18px 0 26px;font-size:13px;color:var(--sub)}
+  .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:middle}
+  .lg-msg{background:var(--msg)} .lg-enum{background:var(--enum)} .lg-field{background:var(--field)}
+
+  /* 树布局 */
+  .tree{display:flex;flex-direction:column;gap:22px}
+  .node{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    overflow:hidden;max-width:640px;
+  }
+  .node.msg{border-left:4px solid var(--msg)}
+  .node.enum{border-left:4px solid var(--enum)}
+  .node-head{
+    padding:12px 16px;display:flex;align-items:center;gap:10px;
+    background:var(--panel2);border-bottom:1px solid var(--line);
+  }
+  .tag{font-size:11px;padding:2px 8px;border-radius:10px;font-weight:600}
+  .tag.msg{background:rgba(106,168,255,.18);color:var(--msg)}
+  .tag.enum{background:rgba(240,183,90,.18);color:var(--enum)}
+  .node-head .name{font-weight:700;font-size:15px}
+  .node-head .pkg{margin-left:auto;color:var(--num);font-size:12px}
+
+  .rows{padding:8px 0}
+  .row{
+    display:grid;grid-template-columns:46px 150px 1fr 90px;gap:10px;
+    padding:9px 16px;align-items:center;font-size:13.5px;
+  }
+  .row:hover{background:rgba(255,255,255,.03)}
+  .row .fnum{color:var(--num);font-family:Consolas,monospace}
+  .row .ftype{font-family:Consolas,monospace;color:var(--accent2)}
+  .row .fname{color:var(--field)}
+  .row .fdesc{color:var(--sub);font-size:12.5px;text-align:right}
+
+  .enum-row{display:grid;grid-template-columns:46px 1fr 120px;gap:10px;padding:9px 16px;font-size:13.5px}
+  .enum-row .vnum{color:var(--num);font-family:Consolas,monospace}
+  .enum-row .vname{font-family:Consolas,monospace;color:var(--enum)}
+  .enum-row .vdesc{color:var(--sub);font-size:12.5px;text-align:right}
+
+  /* 嵌套连接 */
+  .children{margin-left:42px;padding-left:26px;border-left:2px dashed var(--line);display:flex;flex-direction:column;gap:18px}
+
+  .rel{margin-top:30px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .rel h2{font-size:16px;margin-bottom:14px}
+  .rel pre{
+    font-family:Consolas,monospace;font-size:13px;color:var(--accent2);
+    background:#0b0f13;padding:16px;border-radius:10px;overflow-x:auto;
+  }
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:18px}
+  .card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .card h3{font-size:13px;color:var(--accent);margin-bottom:6px}
+  .card p{font-size:12.5px;color:var(--sub)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>bitmq · Protobuf 消息结构</h1>
+    <p>proto3 协议定义，包含 2 个枚举（enum）与 2 个消息体（message），用于消息队列序列化传输。</p>
+    <div class="meta">
+      <span>syntax: <b>proto3</b></span>
+      <span>package: <b>bitmq</b></span>
+      <span>枚举: <b>2</b></span>
+      <span>消息: <b>2</b></span>
+    </div>
+  </header>
+
+  <div class="legend">
+    <span><i class="lg-msg"></i>message 消息体</span>
+    <span><i class="lg-enum"></i>enum 枚举</span>
+    <span><i class="lg-field"></i>字段 / 取值</span>
+  </div>
+
+  <div class="tree">
+
+    <!-- 枚举 1 -->
+    <div class="node enum">
+      <div class="node-head">
+        <span class="tag enum">enum</span>
+        <span class="name">ExchangeType</span>
+        <span class="pkg">交换机类型</span>
+      </div>
+      <div class="rows">
+        <div class="enum-row"><span class="vnum">0</span><span class="vname">UNKNOWTYPE</span><span class="vdesc">未知类型（默认值）</span></div>
+        <div class="enum-row"><span class="vnum">1</span><span class="vname">DIRECT</span><span class="vdesc">直连，精确匹配 routing_key</span></div>
+        <div class="enum-row"><span class="vnum">2</span><span class="vname">FANOUT</span><span class="vdesc">扇形，广播给所有绑定队列</span></div>
+        <div class="enum-row"><span class="vnum">3</span><span class="vname">TOPIC</span><span class="vdesc">主题，通配符匹配 routing_key</span></div>
+      </div>
+    </div>
+
+    <!-- 枚举 2 -->
+    <div class="node enum">
+      <div class="node-head">
+        <span class="tag enum">enum</span>
+        <span class="name">DeliveryMode</span>
+        <span class="pkg">持久化模式</span>
+      </div>
+      <div class="rows">
+        <div class="enum-row"><span class="vnum">0</span><span class="vname">UNKNOWMODE</span><span class="vdesc">未知模式（默认值）</span></div>
+        <div class="enum-row"><span class="vnum">1</span><span class="vname">UNDURABLE</span><span class="vdesc">非持久化，重启后丢失</span></div>
+        <div class="enum-row"><span class="vnum">2</span><span class="vname">DURABLE</span><span class="vdesc">持久化，落盘保存</span></div>
+      </div>
+    </div>
+
+    <!-- 顶层 Message -->
+    <div class="node msg">
+      <div class="node-head">
+        <span class="tag msg">message</span>
+        <span class="name">Message</span>
+        <span class="pkg">完整消息</span>
+      </div>
+      <div class="rows">
+        <div class="row"><span class="fnum">1</span><span class="ftype">Payload</span><span class="fname">payload</span><span class="fdesc">消息载荷（嵌套）</span></div>
+        <div class="row"><span class="fnum">2</span><span class="ftype">uint32</span><span class="fname">offset</span><span class="fdesc">队列/文件偏移量</span></div>
+        <div class="row"><span class="fnum">3</span><span class="ftype">uint32</span><span class="fname">length</span><span class="fdesc">消息字节长度</span></div>
+      </div>
+
+      <div class="children">
+        <!-- 嵌套 Payload -->
+        <div class="node msg">
+          <div class="node-head">
+            <span class="tag msg">message</span>
+            <span class="name">Message.Payload</span>
+            <span class="pkg">消息载荷</span>
+          </div>
+          <div class="rows">
+            <div class="row"><span class="fnum">1</span><span class="ftype">BasicProperties</span><span class="fname">properties</span><span class="fdesc">基础属性（嵌套）</span></div>
+            <div class="row"><span class="fnum">2</span><span class="ftype">string</span><span class="fname">body</span><span class="fdesc">消息正文 / 业务数据</span></div>
+            <div class="row"><span class="fnum">3</span><span class="ftype">string</span><span class="fname">valid</span><span class="fdesc">有效性标记 / 校验</span></div>
+          </div>
+
+          <div class="children">
+            <!-- BasicProperties -->
+            <div class="node msg">
+              <div class="node-head">
+                <span class="tag msg">message</span>
+                <span class="name">BasicProperties</span>
+                <span class="pkg">消息基础属性</span>
+              </div>
+              <div class="rows">
+                <div class="row"><span class="fnum">1</span><span class="ftype">string</span><span class="fname">id</span><span class="fdesc">消息唯一 ID</span></div>
+                <div class="row"><span class="fnum">2</span><span class="ftype">DeliveryMode</span><span class="fname">delivery_mode</span><span class="fdesc">引用枚举：持久化模式</span></div>
+                <div class="row"><span class="fnum">3</span><span class="ftype">string</span><span class="fname">routing_key</span><span class="fdesc">路由键，决定投递规则</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 层级树 -->
+  <div class="rel">
+    <h2>层级包含关系</h2>
+    <pre>Message
+├── payload (Payload)
+│   ├── properties (BasicProperties)
+│   │   ├── id            : string
+│   │   ├── delivery_mode  : DeliveryMode 枚举
+│   │   └── routing_key    : string
+│   ├── body              : string
+│   └── valid             : string
+├── offset  : uint32
+└── length  : uint32</pre>
+
+    <div class="cards">
+      <div class="card">
+        <h3>字段编号</h3>
+        <p>1、2、3… 是二进制序列化标识，上线后不可复用、不可改动，新增字段往后编号。</p>
+      </div>
+      <div class="card">
+        <h3>枚举 0 值</h3>
+        <p>proto3 要求每个枚举第一个取值为 0，作为字段未设置时的默认值。</p>
+      </div>
+      <div class="card">
+        <h3>嵌套消息</h3>
+        <p>Payload 定义在 Message 内部，作用域仅限 Message，结构划分更清晰。</p>
+      </div>
+      <div class="card">
+        <h3>uint32 用途</h3>
+        <p>无符号 32 位整数，适合表示偏移量、长度等非负数值，序列化更省空间。</p>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
