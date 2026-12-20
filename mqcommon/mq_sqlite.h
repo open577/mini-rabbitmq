@@ -6,45 +6,48 @@
 #include <sqlite3.h>
 #include <string>
 
-class SQLite
+namespace mymq
 {
-public:
-    typedef int (*CallBack)(void *, int, char **, char **);
-    SQLite(const std::string &dbname) : _sqlite(nullptr), _dbname(dbname)
+    class SQLite
     {
-    }
-
-    bool open(int safe_leve = SQLITE_OPEN_FULLMUTEX) // 串行化
-    {
-        int ret = sqlite3_open_v2(_dbname.c_str(), &_sqlite, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | safe_leve, nullptr);
-        if (ret != SQLITE_OK)
+    public:
+        typedef int (*CallBack)(void *, int, char **, char **);
+        SQLite(const std::string &dbname) : _sqlite(nullptr), _dbname(dbname)
         {
-            ELOG("数据库 %s 创建或打开失败：错误原因：%s",_dbname,sqlite3_errmsg(_sqlite));
-            return false;
         }
-        return true;
-    }
 
-    bool exce(const std::string &sql, CallBack cb, void *ags)
-    {
-        int ret = sqlite3_exec(_sqlite, sql.c_str(), cb, ags, nullptr);
-        if (ret != SQLITE_OK)
+        bool open(int safe_leve = SQLITE_OPEN_FULLMUTEX) // 串行化
         {
-            ELOG("数据库命令 %s 执行失败：%s",sql,sqlite3_errmsg(_sqlite));
-            return false;
+            int ret = sqlite3_open_v2(_dbname.c_str(), &_sqlite, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | safe_leve, nullptr);
+            if (ret != SQLITE_OK)
+            {
+                ELOG("数据库 %s 创建或打开失败：错误原因：%s", _dbname, sqlite3_errmsg(_sqlite));
+                return false;
+            }
+            return true;
         }
-        DLOG("命令执行成功");
-        return true;
-    }
 
-    void close()
-    {
-        sqlite3_close_v2(_sqlite);
-    }
+        bool exce(const std::string &sql, CallBack cb, void *ags)
+        {
+            int ret = sqlite3_exec(_sqlite, sql.c_str(), cb, ags, nullptr);
+            if (ret != SQLITE_OK)
+            {
+                ELOG("数据库命令 %s 执行失败：%s", sql, sqlite3_errmsg(_sqlite));
+                return false;
+            }
+            DLOG("命令执行成功");
+            return true;
+        }
 
-private:
-    sqlite3 *_sqlite;
-    std::string _dbname;
-};
+        void close()
+        {
+            sqlite3_close_v2(_sqlite);
+        }
+
+    private:
+        sqlite3 *_sqlite;
+        std::string _dbname;
+    };
+}
 
 #endif
