@@ -1,3 +1,4 @@
+<img width="994" height="853" alt="image" src="https://github.com/user-attachments/assets/17bffd43-083c-4cd2-bad6-2b963a8f9844" />
 
 <img width="1000" height="1059" alt="image" src="https://github.com/user-attachments/assets/e42efc86-a0c4-4f1c-9e0b-88335dc757b5" />
 # bitmq · Protobuf 消息结构可视化
