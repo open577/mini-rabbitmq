@@ -1,5 +1,5 @@
 syntax = "proto3";
-package bitmq;
+package mymq;
 
 enum ExchangeType {
     UNKNOWTYPE = 0;

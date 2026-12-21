@@ -8,6 +8,7 @@ namespace mymq
 {
     class Split
     {
+        public:
         static size_t split(const std::string &str, const std::string &step, std::vector<std::string> &result)
         {
             size_t fast = 0, slow = 0;
