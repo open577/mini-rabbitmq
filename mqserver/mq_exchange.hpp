@@ -17,7 +17,8 @@ namespace mymq
     struct Exchange
     {
         using ptr = std::shared_ptr<Exchange>;
-        Exchange(const std::string &name, const std::string &type, bool durable, bool auto_delete, std::unordered_map<std::string, std::string> &args)
+        Exchange(const std::string &name, ExchangeType &type, bool durable, bool auto_delete,
+                 const google::protobuf::Map<std::string, std::string> &args)
             : _name(name), _type(type), _durable(durable), _auto_delete(auto_delete), _args(args) {}
 
         // args存储键值对，在存储数据库的时候，会组织一个格式字符串进行存储 key=val&key=val....
@@ -33,7 +34,7 @@ namespace mymq
                 std::string left = strtable[i].substr(0, pos);
                 std::string right = strtable[i].substr(pos + 1);
 
-                _args.insert(make_pair(left, right));
+                _args[left] = right;
             }
         }
         std::string getArgs()
@@ -46,15 +47,17 @@ namespace mymq
             return res;
         }
         std::string _name;
-        std::string _type;
+        ExchangeType _type;
         bool _durable;
         bool _auto_delete;
-        std::unordered_map<std::string, std::string> _args;
+        // std::unordered_map<std::string, std::string> _args;
+        google::protobuf::Map<std::string, std::string> _args;
     };
 
     using Exchangemap = std::unordered_map<std::string, Exchange::ptr>;
     class ExchangeMapper
     {
+    public:
         ExchangeMapper(const std::string &db_name) : _sql_helper(db_name)
         {
             std::string path = File::parentdir(db_name);
@@ -69,28 +72,29 @@ namespace mymq
 
         bool cerateTable()
         {
-            #define CREATE_TABLE "create table if not exists exchange_table(\
+#define CREATE_TABLE "create table if not exists exchange_table(\
                                     name varchar(32) primary key, \
                                     type int, \
                                     durable int, \
                                     auto_delete int, \
                                     args varchar(128));"
-            bool result=_sql_helper.exce(CREATE_TABLE,nullptr,nullptr);
-            if(result==false)
+            bool result = _sql_helper.exce(CREATE_TABLE, nullptr, nullptr);
+            if (result == false)
             {
-                ELOG("%s","创建交换机表失败");
-                abort();//直接异常退出程序
+                ELOG("%s", "创建交换机表失败");
+                abort(); // 直接异常退出程序
             }
             return true;
-        } 
+        }
         bool removeTable()
         {
-            #define DROP_TABLE "drop table if exists exchange_table;"
-                bool ret = _sql_helper.exce(DROP_TABLE, nullptr, nullptr);
-                if (ret == false) {
-                    DLOG("删除交换机数据库表失败！！");
-                    abort();
-                }
+#define DROP_TABLE "drop table if exists exchange_table;"
+            bool ret = _sql_helper.exce(DROP_TABLE, nullptr, nullptr);
+            if (ret == false)
+            {
+                DLOG("删除交换机数据库表失败！！");
+                abort();
+            }
             return true;
         }
         bool remove(const std::string &exchange)
@@ -98,10 +102,10 @@ namespace mymq
             std::stringstream ss;
             ss << "delete from exchange_table where name=";
             ss << "'" << exchange << "';";
-            bool result=_sql_helper.exce(ss.str(), nullptr, nullptr);
-            if(result==false)
+            bool result = _sql_helper.exce(ss.str(), nullptr, nullptr);
+            if (result == false)
             {
-                DLOG("删除表中数据%s 时失败",exchange);
+                DLOG("删除表中数据%s 时失败", exchange);
                 return false;
             }
             return true;
@@ -109,17 +113,16 @@ namespace mymq
 
         static int selectCallback(void *ags, int colum, char **rows, char **felds)
         {
-            Exchangemap *exchange=(Exchangemap *)ags;
-            auto result=std::make_shared<Exchange>();
-            result->_name=rows[0];
-            result->_type=std::stoi(rows[1]);
-            result->_durable=std::stoi(rows[2]);
-            result->_auto_delete=rows[3];
+            Exchangemap *exchange = (Exchangemap *)ags;
+            auto result = std::make_shared<Exchange>();
+            result->_name = rows[0];
+            result->_type = (ExchangeType)std::stoi(rows[1]);
+            result->_durable = std::stoi(rows[2]);
+            result->_auto_delete = rows[3];
 
-            
-            if(rows[4]) 
+            if (rows[4])
                 result->setArgs(rows[4]);
-            exchange->insert(std::make_pair(result->_name,result));
+            exchange->insert(std::make_pair(result->_name, result));
             return 0;
         }
         Exchangemap recovery()
@@ -132,20 +135,19 @@ namespace mymq
         bool insert(Exchange::ptr exchange)
         {
             std::stringstream ss;
-            ss<<"insert into exchange_table(";
-            ss<<"'"<<exchange->_name<<"',";
-            ss<<exchange->_type<<",";
-            ss<<exchange->_auto_delete<<",";
-            ss<<"'"<<exchange->getArgs()<<"');";
+            ss << "insert into exchange_table(";
+            ss << "'" << exchange->_name << "',";
+            ss << exchange->_type << ",";
+            ss << exchange->_auto_delete << ",";
+            ss << "'" << exchange->getArgs() << "');";
 
-            bool result=_sql_helper.exce(ss.str(), nullptr, nullptr);
-            if(result==false)
+            bool result = _sql_helper.exce(ss.str(), nullptr, nullptr);
+            if (result == false)
             {
-                DLOG("向表中添加数据：%s失败",exchange->getArgs());
+                DLOG("向表中添加数据：%s失败", exchange->getArgs());
                 return false;
             }
             return true;
-            
         }
         SQLite _sql_helper;
     };
@@ -153,16 +155,73 @@ namespace mymq
     class ExchangeManager
     {
         using ptr = std::shared_ptr<ExchangeManager>;
-        ExchangeManager(const std::string &db_name);
-        void declearExchange() {};
-        bool deleteExchange(const std::string &exchange);
-        std::shared_ptr<ExchangeManager> getexchaneg(ExchangeManager::ptr);
-        size_t size();
-        void clear();
+        ExchangeManager(const std::string &db_name) : _mapper(db_name)
+        {
+            _exchange = _mapper.recovery();
+        }
+        bool declearExchange(const std::string &name,
+                             std::string &type,
+                             bool durable,
+                             bool auto_delete,
+                             google::protobuf::Map<std::string, std::string> &args)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            auto it = _exchange.find(name);
+            if (it != _exchange.end())
+            {
+                return false;
+            }
+            std::shared_ptr<Exchange> exchange = std::make_shared<Exchange>(name, type, durable, auto_delete, args);
+            if (durable == true)
+            {
+                bool ret = _mapper.insert(exchange);
+                if (ret == false)
+                    return false;
+            }
+            _exchange.insert(std::make_pair(exchange->_name, exchange));
+            return true;
+        }
+        bool deleteExchange(const std::string &exchange)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            auto it = _exchange.find(exchange);
+            if (it == _exchange.end())
+            {
+                DLOG("%s该交换机不存在,删除失败",exchange);
+                return false;
+            }
+            if(it->second->_durable==true)
+                _mapper.remove(exchange);
+            _exchange.erase(exchange);
+            return true;
+        }
+        Exchange::ptr getexchaneg(const std::string &exchange)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            auto it = _exchange.find(exchange);
+            if (it == _exchange.end())
+            {
+                DLOG("%s该交换机不存在,无法获得该交换机信息",exchange);
+                return  Exchange::ptr();
+            }
+            return it->second;
+        }
+        size_t size()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            return _exchange.size();
+        }
+        void clear()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _mapper.removeTable();
+            _exchange.clear();
+        }
 
     private:
         std::mutex _mutex;
-        Exchange _exchange;
-        ExchangeMapper _exchangemapper;
+        Exchangemap _exchange;
+        ExchangeMapper _mapper;
     };
+
 }
