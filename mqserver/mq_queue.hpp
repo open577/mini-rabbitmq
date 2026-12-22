@@ -113,7 +113,7 @@ namespace mymq
     private:
         static int selectCallback(void *args, int colum, char **rows, char **field)
         {
-            std::shared_ptr<QueueMap> msgmap = std::make_shared<QueueMap>();
+            QueueMap *result=(QueueMap*)args;
             std::shared_ptr<MsgQueue> mes = std::make_shared<MsgQueue>();
             // 提取参数
             mes->_name = rows[0];
@@ -122,7 +122,7 @@ namespace mymq
             mes->_auto_delete = (bool)std::stoi(rows[3]);
             if (rows[4])
                 mes->setArgs(rows[4]);
-            msgmap->insert(std::make_pair(mes->_name, mes));
+            result->insert(std::make_pair(mes->_name, mes));
             return 0;
         }
 
