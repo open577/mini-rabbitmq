@@ -213,7 +213,7 @@ namespace mymq
         size_t size()//所有消息队列个数（每一个交换机里面有多个消息队列）
         {
             size_t total_size = 0;
-            std::unique_lock<std::mutex> lock(_mutex);
+            std::unique_lock<std::mutex> lock(_mutex); 
             for (auto start = _bindings.begin(); start != _bindings.end(); ++start)
             {
                 total_size += start->second.size();
