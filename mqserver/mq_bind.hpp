@@ -9,6 +9,7 @@
 #include <unordered_map>
 #include <sstream>
 #include <cassert>
+#include <mutex>
 
 namespace mymq
 {
@@ -89,25 +90,146 @@ namespace mymq
             _sql_helper.exce(sql.str(), nullptr, nullptr);
         }
 
-        BindingMap recovery() {
-                BindingMap result;
-                // select exchange_name, msgqueue_name, binding_key from binding_table;
-                std::string sql = "select exchange_name, msgqueue_name, binding_key from binding_table;";
-                _sql_helper.exce(sql, selectCallback, &result);
-                return result;
-            }
+        BindingMap recovery()
+        {
+            BindingMap result;
+            // select exchange_name, msgqueue_name, binding_key from binding_table;
+            std::string sql = "select exchange_name, msgqueue_name, binding_key from binding_table;";
+            _sql_helper.exce(sql, selectCallback, &result);
+            return result;
+        }
 
     private:
-            static int selectCallback(void *args, int coulm, char **rows, char **field)
-            {
-                BindingMap *result = (BindingMap*)args;
-                Binding::ptr bind=std::make_shared<Binding>(rows[0],rows[1],rows[2]);
-                MsgQueueBindingMap &qmap = (*result)[bind->_exchange_name];
-                qmap.insert(std::make_pair(bind->_exchange_name,bind));
-                return 0;
-            }
+        static int selectCallback(void *args, int coulm, char **rows, char **field)
+        {
+            BindingMap *result = (BindingMap *)args;
+            Binding::ptr bind = std::make_shared<Binding>(rows[0], rows[1], rows[2]);
+            MsgQueueBindingMap &qmap = (*result)[bind->_exchange_name];
+            qmap.insert(std::make_pair(bind->_exchange_name, bind));
+            return 0;
+        }
+
     private:
         SQLite _sql_helper;
     };
 
+    class BindingManager
+    {
+    public:
+        BindingManager(const std::string &dbname) : _mapper(dbname)
+        {
+            _bindings = _mapper.recovery();
+        }
+
+        bool bind(const std::string &ename, const std::string &qname, const std::string &key, bool durable)
+        {
+            std::unique_lock<std::mutex> lock(_mutex);
+            auto it = _bindings.find(ename);
+            if (it != _bindings.end() && it->second.find(qname) != it->second.end())
+                return true;
+            Binding::ptr bind = std::make_shared<Binding>(ename, qname, key);
+            if (durable == true)
+            {
+                if (!_mapper.insert(bind))
+                    DLOG("新增队列失败");
+                return false;
+            }
+            MsgQueueBindingMap &binding = _bindings[ename];
+            _bindings.insert(std::make_pair(ename, binding));
+            return true;
+        }
+
+        void unBind(const std::string &ename, const std::string &qname)
+        {
+            std::unique_lock<std::mutex> lock(_mutex);
+            auto eit = _bindings.find(ename);
+            if (eit == _bindings.end())
+                return;
+            auto qit = eit->second.find(qname);
+            if (qit == eit->second.end())
+                return;
+            _mapper.remove(ename, qname);
+            _bindings[ename].erase(qname);
+        }
+
+        void removeExchangeBindings(const std::string &ename)
+        {
+            std::unique_lock<std::mutex> lock(_mutex);
+            _mapper.removeExchangeBindings(ename);
+            _bindings.erase(ename);
+        }
+
+        void removeMsgBingings(const std::string &qname)
+        {
+            _mapper.removeMsgQueueBindings(qname);
+            for (auto it = _bindings.begin(); it != _bindings.end(); it++)
+            {
+                it->second.erase(qname);
+            }
+        }
+
+        MsgQueueBindingMap getExchangeBindings(const std::string &ename)
+        {
+            std::unique_lock<std::mutex> lock(_mutex);
+            auto eit = _bindings.find(ename);
+            if (eit == _bindings.end())
+            {
+                return MsgQueueBindingMap();
+            }
+            return eit->second;
+        }
+
+        Binding::ptr getBinding(const std::string &ename, const std::string &qname)
+        {
+            std::unique_lock<std::mutex> lock(_mutex);
+            auto eit = _bindings.find(ename);
+            if (eit == _bindings.end())
+            {
+                return Binding::ptr();
+            }
+            auto qit = eit->second.find(qname);
+            if (qit == eit->second.end())
+            {
+                return Binding::ptr();
+            }
+            return qit->second;
+        }
+
+        bool exists(const std::string &ename, const std::string &qname)
+        {
+            std::unique_lock<std::mutex> lock(_mutex);
+            auto eit = _bindings.find(ename);
+            if (eit == _bindings.end())
+            {
+                return false;
+            }
+            auto qit = eit->second.find(qname);
+            if (qit == eit->second.end())
+            {
+                return false;
+            }
+            return true;
+        }
+        size_t size()//所有消息队列个数（每一个交换机里面有多个消息队列）
+        {
+            size_t total_size = 0;
+            std::unique_lock<std::mutex> lock(_mutex);
+            for (auto start = _bindings.begin(); start != _bindings.end(); ++start)
+            {
+                total_size += start->second.size();
+            }
+            return total_size;
+        }
+        void clear()
+        {
+            std::unique_lock<std::mutex> lock(_mutex);
+            _mapper.removeTable();
+            _bindings.clear();
+        }
+
+    private:
+        std::mutex _mutex;
+        BindingMap _bindings;
+        BindingMapper _mapper;
+    };
 }
