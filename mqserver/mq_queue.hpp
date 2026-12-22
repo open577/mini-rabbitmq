@@ -4,10 +4,12 @@
 #include "../mqcommon/mq_mylog.h"
 #include "../mqcommon/mq_file.h"
 #include "../mqcommon/mq_sqlite.h"
+
 #include <string>
 #include <unordered_map>
 #include <sstream>
 #include <memory>
+#include <mutex>
 
 namespace mymq
 {
@@ -16,7 +18,7 @@ namespace mymq
     public:
         using ptr = std::shared_ptr<MsgQueue>;
 
-    // private:
+        // private:
         std::string _name;
         bool _durable;
         bool _exclusive; // 是否独占
@@ -104,26 +106,119 @@ namespace mymq
         QueueMap recovery()
         {
             QueueMap result;
-            const std::string sql="select name,durable,exclusive,auto_delete,agrs from queue_table;";
-            _sql_helper.exce(sql,selectCallback,&result);
+            const std::string sql = "select name,durable,exclusive,auto_delete,agrs from queue_table;";
+            _sql_helper.exce(sql, selectCallback, &result);
         }
 
     private:
-        static int selectCallback(void *args,int colum,char **rows,char **field)
+        static int selectCallback(void *args, int colum, char **rows, char **field)
         {
-            std::shared_ptr<QueueMap> msgmap=std::make_shared<QueueMap>();
-            std::shared_ptr<MsgQueue> mes=std::make_shared<MsgQueue>();
-            //提取参数
-            mes->_name=rows[0];
-            mes->_durable=(bool)std::stoi(rows[1]);
-            mes->_exclusive=(bool)std::stoi(rows[2]);
-            mes->_auto_delete=(bool)std::stoi(rows[3]);
-            if(rows[4]) 
+            std::shared_ptr<QueueMap> msgmap = std::make_shared<QueueMap>();
+            std::shared_ptr<MsgQueue> mes = std::make_shared<MsgQueue>();
+            // 提取参数
+            mes->_name = rows[0];
+            mes->_durable = (bool)std::stoi(rows[1]);
+            mes->_exclusive = (bool)std::stoi(rows[2]);
+            mes->_auto_delete = (bool)std::stoi(rows[3]);
+            if (rows[4])
                 mes->setArgs(rows[4]);
-            msgmap->insert(std::make_pair(mes->_name,mes));
+            msgmap->insert(std::make_pair(mes->_name, mes));
             return 0;
         }
+
     private:
         SQLite _sql_helper;
+    };
+
+    class MsgQueueManager
+    {
+    public:
+        MsgQueueManager(const std::string &dbname) : _mapper(dbname)
+        {
+            _msg_queue = _mapper.recovery();
+        }
+        bool declearQueue(const std::string &name, bool durable, bool exclusive, bool auto_delete,
+                          std::unordered_map<std::string, std::string> &args)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            auto it = _msg_queue.find(name);
+            if (it != _msg_queue.end())
+            {
+                return false;
+            }
+            MsgQueue::ptr msg = std::make_shared<MsgQueue>();
+            msg->_name = name;
+            msg->_durable = durable;
+            msg->_exclusive = exclusive;
+            msg->_auto_delete = auto_delete;
+            msg->_args = args;
+
+            if (durable == true)
+            {
+                if (!_mapper.insert(msg))
+                    return false;
+            }
+
+            _msg_queue.insert(std::make_pair(msg->_name, msg));
+            return true;
+        }
+
+        bool deleteQueue(const std::string &name)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            auto it = _msg_queue.find(name);
+            if (it == _msg_queue.end())
+            {
+                ILOG("%s 该队列不存在 无法进行删除");
+                return false;
+            }
+            _msg_queue.erase(it);
+            return true;
+        }
+
+        MsgQueue::ptr selectQueue(const std::string &name)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            auto it = _msg_queue.find(name);
+            if (it == _msg_queue.end())
+            {
+                ILOG("%s 该队列不存在");
+                return MsgQueue::ptr();
+            }
+            return it->second;
+        }
+
+        size_t size()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            return _msg_queue.size();
+        }
+
+        void clear()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _mapper.removeTable();
+            _msg_queue.clear();
+        }
+
+        QueueMap allQueues() {
+                std::unique_lock<std::mutex> lock(_mutex);
+                return _msg_queue;
+            }
+        bool exists(const std::string &name)
+        {
+            std::unique_lock<std::mutex> lock(_mutex);
+            auto it = _msg_queue.find(name);
+            if (it == _msg_queue.end())
+            {
+                return false;
+            }
+            return true;
+        }
+
+    private:
+        std::mutex _mutex;
+        QueueMap _msg_queue;
+        MsgQueueMapper _mapper;
     };
 }
