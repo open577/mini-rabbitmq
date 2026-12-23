@@ -1,0 +1,203 @@
+#pragma once
+#include "../mqcommon/mes.pb.h"
+#include "../mqcommon/mq_split.h"
+#include "../mqcommon/mq_mylog.h"
+#include "../mqcommon/mq_file.h"
+#include "../mqcommon/mq_sqlite.h"
+
+#include <string>
+#include <unordered_map>
+#include <sstream>
+#include <list>
+#include <memory>
+#include <mutex>
+
+namespace mymq
+{
+    using Messageptr = std::shared_ptr<mymq::Message>;
+
+#define DATA_FILE_END ".mqd"
+#define TMP_FILR_END ".mqd.tmp"
+    class MessageMapper
+    {
+        // MessageMapper() {}
+
+    public:
+        MessageMapper(const std::string &qname, std::string &basic_file)
+            : _qname(qname)
+        {
+            std::string path = basic_file;
+            if ((basic_file.back() != '/'))
+            {
+                basic_file.push_back('/');
+            }
+            _data_file = basic_file + qname + DATA_FILE_END;
+            _data_file = basic_file + qname + TMP_FILR_END;
+            if (File(basic_file).exists() == false)
+            {
+                assert(File::createdir(basic_file));
+            }
+
+            createMsgFile();
+        }
+
+        bool createMsgFile()
+        {
+            if (File(_data_file).exists())
+            {
+                return true;
+            }
+
+            if (File::createfile(_data_file))
+            {
+                ELOG("创建文件 数据管理文件 %s 失败", _data_file);
+                return false;
+            }
+
+            return true;
+        }
+
+        bool removeMsgFile()
+        {
+            return (File::removefile(_data_file) && File::removedir(_tmp_file));
+        }
+
+        bool insert(Messageptr &msg)
+        {
+            return insert(_data_file, msg);
+        }
+
+        bool remove(Messageptr &msg)
+        {
+            msg->mutable_payload()->set_valid("0");
+            std::string mes = msg->payload().SerializeAsString();
+            if (mes.size() != msg->length())
+            {
+                ELOG("暂时不能向文件中写入数据，因为序列化后的消息长度和文件原数据长度不匹配");
+                return false;
+            }
+            // 向文件中写入
+            File helper(_data_file);
+            bool ret = helper.write(mes.c_str(), msg->offset(), mes.size());
+            if (ret == false)
+            {
+                ELOG("消息反序列化后向文件 %s 中写入失败", _data_file);
+                return false;
+            }
+        }
+
+        std::list<Messageptr> gc()
+        {
+            bool ret;
+            std::list<Messageptr> result;
+            ret = load(result);
+            if (ret == false)
+            {
+                DLOG("加载有效数据失败！\n");
+                return result;
+            }
+            // DLOG("垃圾回收，得到有效消息数量：%d", result.size());
+            // 2. 将有效数据，进行序列化存储到临时文件中
+            File::createfile(_tmp_file);
+            for (auto &msg : result)
+            {
+                DLOG("向临时文件写入数据: %s", msg->payload().body().c_str());
+                ret = insert(_tmp_file, msg);
+                if (ret == false)
+                {
+                    DLOG("向临时文件写入消息数据失败！！");
+                    return result;
+                }
+            }
+            // DLOG("垃圾回收后，向临时文件写入数据完毕，临时文件大小: %ld", FileHelper(_tmpfile).size());
+            // 3. 删除源文件
+            ret = File::removefile(_data_file);
+            if (ret == false)
+            {
+                DLOG("删除源文件失败！");
+                return result;
+            }
+            // 4. 修改临时文件名，为源文件名称
+            ret = File(_tmp_file).rename(_data_file);
+            if (ret == false)
+            {
+                DLOG("修改临时文件名称失败！");
+                return result;
+            }
+            // 5. 返回新的有效数据
+            return result;
+        }
+
+    private:
+        bool load(std::list<Messageptr> &result)
+        {
+            File data_file_helper(_data_file);
+            size_t file_size = data_file_helper.size();
+            size_t offeset = 0, msg_size;
+            bool ret;
+            while (offeset < file_size)
+            {
+                // 先读取长度字段
+                ret = data_file_helper.read((char *)&msg_size, offeset, sizeof(size_t));
+                if (ret == false)
+                {
+                    ELOG("从文件中读取数据字段长度时失败");
+                    return false;
+                }
+                offeset += sizeof(size_t);
+                // 读取正文消息
+                std::string msg_body(msg_size, '\0');
+                ret = data_file_helper.read(&msg_body[0], offeset, msg_size);
+                if (ret == false)
+                {
+                    ELOG("读取正文时失败");
+                    return false;
+                }
+
+                // 判断该消息是否是有效数据
+                mymq::Messageptr ms = std::make_shared<Message>();
+                ms->mutable_payload()->ParseFromString(msg_body);
+                if (ms->payload().valid() == "0")
+                {
+                    DLOG("当前读取的消息无效");
+                    continue;
+                }
+                offeset += msg_body.size();
+                result.push_back(ms);
+            }
+            return true;
+        }
+        bool insert(const std::string &filename, Messageptr &message)
+        {
+            // 先将消息进行序列化 然后再写入文件  最后要同步内存
+            std::string mes = message->payload().SerializeAsString();
+            File helper(filename);
+            size_t filesize = helper.size();
+            size_t meslen = mes.size();
+
+            // 4字节长度字段
+            bool ret = helper.write((char *)&meslen, filesize, sizeof(size_t));
+            if (ret == false)
+            {
+                ELOG("写入文件 %s 失败", _data_file);
+                return false;
+            }
+            // 正文内容
+            ret = helper.write(mes.c_str(), filesize + sizeof(size_t), meslen);
+            if (ret == false)
+            {
+                ELOG("正文写入文件失败");
+                return false;
+            }
+
+            // 同步内存
+            filesize += 4;
+            message->set_offset(filesize);
+            message->set_length(mes.size());
+            return true;
+        }
+        std::string _qname;
+        std::string _data_file;
+        std::string _tmp_file;
+    };
+}
