@@ -16,6 +16,8 @@ namespace mymq
 {
     struct Exchange
     {
+        Exchange(){}
+
         using ptr = std::shared_ptr<Exchange>;
         Exchange(const std::string &name, ExchangeType &type, bool durable, bool auto_delete,
                  const google::protobuf::Map<std::string, std::string> &args)
@@ -105,7 +107,7 @@ namespace mymq
             bool result = _sql_helper.exce(ss.str(), nullptr, nullptr);
             if (result == false)
             {
-                DLOG("删除表中数据%s 时失败", exchange);
+                DLOG("删除表中数据%s 时失败", exchange.c_str());
                 return false;
             }
             return true;
@@ -144,7 +146,7 @@ namespace mymq
             bool result = _sql_helper.exce(ss.str(), nullptr, nullptr);
             if (result == false)
             {
-                DLOG("向表中添加数据：%s失败", exchange->getArgs());
+                DLOG("向表中添加数据：%s失败", exchange->getArgs().c_str());
                 return false;
             }
             return true;
@@ -154,13 +156,14 @@ namespace mymq
 
     class ExchangeManager
     {
+    public:
         using ptr = std::shared_ptr<ExchangeManager>;
         ExchangeManager(const std::string &db_name) : _mapper(db_name)
         {
             _exchange = _mapper.recovery();
         }
         bool declearExchange(const std::string &name,
-                             std::string &type,
+                             mymq::ExchangeType type,
                              bool durable,
                              bool auto_delete,
                              google::protobuf::Map<std::string, std::string> &args)
@@ -187,10 +190,10 @@ namespace mymq
             auto it = _exchange.find(exchange);
             if (it == _exchange.end())
             {
-                DLOG("%s该交换机不存在,删除失败",exchange);
+                DLOG("%s该交换机不存在,删除失败", exchange.c_str());
                 return false;
             }
-            if(it->second->_durable==true)
+            if (it->second->_durable == true)
                 _mapper.remove(exchange);
             _exchange.erase(exchange);
             return true;
@@ -201,8 +204,8 @@ namespace mymq
             auto it = _exchange.find(exchange);
             if (it == _exchange.end())
             {
-                DLOG("%s该交换机不存在,无法获得该交换机信息",exchange);
-                return  Exchange::ptr();
+                DLOG("%s该交换机不存在,无法获得该交换机信息", exchange.c_str());
+                return Exchange::ptr();
             }
             return it->second;
         }

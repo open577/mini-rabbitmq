@@ -21,7 +21,7 @@ namespace mymq
             int ret = sqlite3_open_v2(_dbname.c_str(), &_sqlite, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | safe_leve, nullptr);
             if (ret != SQLITE_OK)
             {
-                ELOG("数据库 %s 创建或打开失败：错误原因：%s", _dbname, sqlite3_errmsg(_sqlite));
+                ELOG("数据库 %s 创建或打开失败：错误原因：%s", _dbname.c_str(), sqlite3_errmsg(_sqlite));
                 return false;
             }
             return true;
@@ -32,7 +32,7 @@ namespace mymq
             int ret = sqlite3_exec(_sqlite, sql.c_str(), cb, ags, nullptr);
             if (ret != SQLITE_OK)
             {
-                ELOG("数据库命令 %s 执行失败：%s", sql, sqlite3_errmsg(_sqlite));
+                ELOG("数据库命令 %s 执行失败：%s", sql.c_str(), sqlite3_errmsg(_sqlite));
                 return false;
             }
             DLOG("命令执行成功");
