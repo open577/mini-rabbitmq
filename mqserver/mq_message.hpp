@@ -200,4 +200,26 @@ namespace mymq
         std::string _data_file;
         std::string _tmp_file;
     };
+
+    class QueueMessage
+    {
+    public:
+        QueueMessage(const std::string &basedir, const std::string &qname);
+        bool insert(const BasicProperties *bp, const std::string &qname);
+        bool remove(const std::string &msg_id);
+        Messageptr front();
+        size_t push_count();    // 待推送消息数量
+        size_t total_count();   // 全部消息数量
+        size_t durable_count(); // 可持久化消息数量
+        size_t waitack_count(); // 待确认消息数量
+        void clear();           // 清除所有消息
+    private:
+        std::string _qname;
+        size_t _valid_count; // 有效信息消息个数
+        size_t _total_count; // 所有消息个数     //两者结合  确定有效消息占比  然后进行垃圾回收
+        MessageMapper _mapper;
+        std::list<Messageptr> _mes;                               // 待推送消息
+        std::unordered_map<std::string, Messageptr> _durable_mes; // 持久化消息hash
+        std::unordered_map<std::string, Messageptr> _waitack_mes; // 待确认消息hash
+    };
 }
