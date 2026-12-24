@@ -215,8 +215,8 @@ namespace mymq
         void clear();           // 清除所有消息
     private:
         std::string _qname;
-        size_t _valid_count; // 有效信息消息个数
-        size_t _total_count; // 所有消息个数     //两者结合  确定有效消息占比  然后进行垃圾回收
+        size_t _valid_count; // 持久化有效信息消息个数
+        size_t _total_count; // 所有持久化消息个数     //两者结合  确定持久化消息中有效消息占比  然后进行垃圾回收
         MessageMapper _mapper;
         std::list<Messageptr> _mes;                               // 待推送消息
         std::unordered_map<std::string, Messageptr> _durable_mes; // 持久化消息hash
