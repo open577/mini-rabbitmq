@@ -8,13 +8,13 @@ enum ExchangeType {
     TOPIC = 3;
 };
 
-enum DeliveryMode {
+enum DeliveryMode {             //持久化
     UNKNOWMODE = 0;
     UNDURABLE = 1;
     DURABLE = 2;
 };
 
-message BasicProperties{
+message BasicProperties{        //消息的基础配置
     string id = 1;
     DeliveryMode delivery_mode = 2;
     string routing_key = 3;
