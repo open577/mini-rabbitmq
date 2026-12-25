@@ -33,6 +33,7 @@ TEST(gtest,exchange_test)
     emp->clear();
     ASSERT_EQ(emp->size(), 0);
 
+    
 }
 
 int main(int argc,char* argv[])
