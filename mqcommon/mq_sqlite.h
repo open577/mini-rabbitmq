@@ -14,6 +14,7 @@ namespace mymq
         typedef int (*CallBack)(void *, int, char **, char **);
         SQLite(const std::string &dbname) : _sqlite(nullptr), _dbname(dbname)
         {
+            open();
         }
 
         bool open(int safe_leve = SQLITE_OPEN_FULLMUTEX) // 串行化

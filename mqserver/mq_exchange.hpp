@@ -16,7 +16,7 @@ namespace mymq
 {
     struct Exchange
     {
-        Exchange(){}
+        Exchange() {}
 
         using ptr = std::shared_ptr<Exchange>;
         Exchange(const std::string &name, ExchangeType &type, bool durable, bool auto_delete,
@@ -74,13 +74,15 @@ namespace mymq
 
         bool cerateTable()
         {
-#define CREATE_TABLE "create table if not exists exchange_table(\
-                                    name varchar(32) primary key, \
-                                    type int, \
-                                    durable int, \
-                                    auto_delete int, \
-                                    args varchar(128));"
-            bool result = _sql_helper.exce(CREATE_TABLE, nullptr, nullptr);
+            // #define CREATE_TABLE "create table if not exists exchange_table(\
+            //                                     name varchar(32) primary key, \
+            //                                     type int, \
+            //                                     durable int, \
+            //                                     auto_delete int, \
+            //                                     args varchar(128));"
+            const std::string sql = "create table if not exists exchange_table(name varchar(32),type int,auto_delete int,args varchar(128));";
+            // bool result = _sql_helper.exce(CREATE_TABLE, nullptr, nullptr);
+            bool result = _sql_helper.exce(sql.c_str(), nullptr, nullptr);
             if (result == false)
             {
                 ELOG("%s", "创建交换机表失败");
@@ -130,14 +132,14 @@ namespace mymq
         Exchangemap recovery()
         {
             Exchangemap result;
-            std::string sql = "select name, type, durable, auto_delete, args from exchange_table;";
+            std::string sql = "select name, type, auto_delete, args from exchange_table;";
             _sql_helper.exce(sql, selectCallback, &result);
             return result;
         }
         bool insert(Exchange::ptr exchange)
         {
             std::stringstream ss;
-            ss << "insert into exchange_table(";
+            ss << "insert into exchange_table values(";
             ss << "'" << exchange->_name << "',";
             ss << exchange->_type << ",";
             ss << exchange->_auto_delete << ",";

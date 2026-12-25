@@ -4,6 +4,7 @@
 #include "../mqcommon/mq_mylog.h"
 #include "../mqcommon/mq_file.h"
 #include "../mqcommon/mq_sqlite.h"
+#include "../mqcommon/mq_uuid.h"
 
 #include <string>
 #include <unordered_map>
@@ -204,8 +205,51 @@ namespace mymq
     class QueueMessage
     {
     public:
-        QueueMessage(const std::string &basedir, const std::string &qname);
-        bool insert(const BasicProperties *bp, const std::string &qname);
+        using ptr = std::shared_ptr<QueueMessage>;
+        QueueMessage(std::string &basedir, const std::string &qname)
+            : _qname(qname), _valid_count(0), _total_count(0), _mapper(qname, basedir)
+        {
+        }
+
+        bool recovery()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _mes = _mapper.gc();
+            for (auto mes : _mes)
+            {
+                // 将从文件中读取到数据添加到持久化消息表中
+                _durable_mes.insert(std::make_pair(mes->payload().properties().id(), mes));
+            }
+            _valid_count = _total_count = _mes.size();
+            return true;
+        }
+        bool insert(const BasicProperties *bp, const std::string &body, bool durable)
+        {
+            Messageptr mes = std::make_shared<Message>();
+            mes->mutable_payload()->set_body(body);
+            DeliveryMode mode = durable ? bp->delivery_mode() : DeliveryMode::UNDURABLE;
+
+            if (bp != nullptr)
+            {
+                mes->mutable_payload()->mutable_properties()->set_id(bp->id());
+                mes->mutable_payload()->mutable_properties()->set_delivery_mode(mode);
+                mes->mutable_payload()->mutable_properties()->set_routing_key(bp->routing_key());
+            }
+
+            else
+            {
+                mes->mutable_payload()->mutable_properties()->set_id(Uuid::uuid());
+                mes->mutable_payload()->mutable_properties()->set_delivery_mode(mode);
+                mes->mutable_payload()->mutable_properties()->set_routing_key("");
+            }
+            std::lock_guard<std::mutex> lock(_mutex);
+
+            //判断消息是否需要持久化
+            if(mes->payload().properties().delivery_mode())
+            {
+                
+            }
+        }
         bool remove(const std::string &msg_id);
         Messageptr front();
         size_t push_count();    // 待推送消息数量
@@ -214,6 +258,7 @@ namespace mymq
         size_t waitack_count(); // 待确认消息数量
         void clear();           // 清除所有消息
     private:
+        std::mutex _mutex;
         std::string _qname;
         size_t _valid_count; // 持久化有效信息消息个数
         size_t _total_count; // 所有持久化消息个数     //两者结合  确定持久化消息中有效消息占比  然后进行垃圾回收
