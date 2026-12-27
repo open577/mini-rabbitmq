@@ -298,12 +298,12 @@ namespace mymq
             _waitack_mes.insert(std::make_pair(mes->payload().properties().id(), mes));
             return mes;
         }
-        size_t push_count()   // 待推送消息数量
+        size_t push_count() // 待推送消息数量
         {
             std::lock_guard<std::mutex> lock(_mutex);
             return _mes.size();
         }
-        size_t total_count()   // 全部消息数量
+        size_t total_count() // 全部消息数量
         {
             std::lock_guard<std::mutex> lock(_mutex);
             return _total_count;
@@ -318,28 +318,54 @@ namespace mymq
             std::lock_guard<std::mutex> lock(_mutex);
             return _waitack_mes.size();
         }
-        void clear()           // 清除所有消息
+        void clear() // 清除所有消息
         {
             std::lock_guard<std::mutex> lock(_mutex);
             _mapper.removeMsgFile();
             _mes.clear();
             _durable_mes.clear();
             _waitack_mes.clear();
-            _total_count=0;
-            _valid_count=0;
+            _total_count = 0;
+            _valid_count = 0;
         }
+
+        size_t getable()
+        {
+            return _mes.size();
+        }
+
     private:
-        //消息总量大于2000并且有效消息占比小于百分之50进行垃圾回收
+        // 消息总量大于2000并且有效消息占比小于百分之50进行垃圾回收
         bool GcCheck()
         {
-            if(_total_count>=2000 && (_valid_count/_total_count)*100 <50)
+            if (_total_count >= 2000 && (_valid_count / _total_count) * 100 < 50)
                 return true;
             return false;
         }
-        void gc() // 垃圾回收
+        void gc()
         {
-            
+            // 1. 进行垃圾回收，获取到垃圾回收后，有效的消息信息链表
+            if (GcCheck() == false)
+                return;
+            std::list<Messageptr> msgs = _mapper.gc();
+            for (auto &msg : msgs)
+            {
+                auto it = _durable_mes.find(msg->payload().properties().id());
+                if (it == _durable_mes.end())
+                {
+                    DLOG("垃圾回收后，有一条持久化消息，在内存中没有进行管理!");
+                    _mes.push_back(msg); /// 做法：重新添加到推送链表的末尾
+                    _durable_mes.insert(std::make_pair(msg->payload().properties().id(), msg));
+                    continue;
+                }
+                // 2. 更新每一条消息的实际存储位置
+                it->second->set_offset(msg->offset());
+                it->second->set_length(msg->length());
+            }
+            // 3. 更新当前的有效消息数量 & 总的持久化消息数量
+            _valid_count = _total_count = msgs.size();
         }
+
     private:
         std::mutex _mutex;
         std::string _qname;
@@ -351,4 +377,163 @@ namespace mymq
         std::unordered_map<std::string, Messageptr> _waitack_mes; // 待确认消息hash
     };
 
+    class MessageManager
+    {
+    public:
+        using ptr = std::shared_ptr<MessageManager>;
+        MessageManager(std::string &basdir) : _basdir(basdir) {}
+        void clear()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            for (auto &mes : _queue_mes)
+            {
+                mes.second->clear();
+            }
+        }
+
+        void initQueueMessage(const std::string &qname)
+        {
+            QueueMessage::ptr mes;
+            { // 防止锁等待时间太长
+                std::lock_guard<std::mutex> lock(_mutex);
+                auto it = _queue_mes.find(qname);
+                if (it != _queue_mes.end())
+                    return;
+                mes = std::make_shared<QueueMessage>(qname);
+                _queue_mes.insert(std::make_pair(qname, mes));
+            }
+            mes->recovery();
+        }
+
+        void destroyQueueMessage(const std::string &qname)
+        {
+            QueueMessage::ptr mes;
+            {
+                std::lock_guard<std::mutex> lock(_mutex);
+                auto it = _queue_mes.find(qname);
+                if (it == _queue_mes.end())
+                    return;
+                mes = it->second;
+            }
+            mes->clear();
+        }
+
+        bool insert(const std::string &qname, const BasicProperties *bp, const std::string &body, bool durable)
+        {
+            QueueMessage::ptr mes;
+            {
+                std::lock_guard<std::mutex> lock(_mutex);
+                auto it = _queue_mes.find(qname);
+                if (it == _queue_mes.end())
+                {
+                    ELOG("向数据库 %s 中添加数据失败，该数据库不存在", qname.c_str());
+                    return false;
+                }
+                mes = it->second;
+            }
+
+            return mes->insert(bp, body, durable);
+        }
+
+        Messageptr front(const std::string &qname)
+        {
+            Messageptr mes = std::make_shared<Message>();
+            {
+                auto it = _queue_mes.find(qname);
+                if (it == _queue_mes.end())
+                {
+                    ELOG("没有找到队列:%s", qname.c_str());
+                    return Messageptr();
+                }
+                mes = it->second->front();
+            }
+            return mes;
+        }
+
+        void ack(const std::string &qname, const std::string &msg_id)
+        {
+            QueueMessage::ptr mes;
+            {
+                std::lock_guard<std::mutex> lock(_mutex);
+                auto it = _queue_mes.find(qname);
+                if (it == _queue_mes.end())
+                {
+                    ELOG("没有找到队列:%s", qname.c_str());
+                    return;
+                }
+                mes = it->second;
+            }
+            mes->remove(msg_id);
+        }
+
+        size_t getable_count(const std::string &qname)
+        {
+            QueueMessage::ptr mes;
+            {
+                std::lock_guard<std::mutex> lock(_mutex);
+                auto it = _queue_mes.find(qname);
+                if (it == _queue_mes.end())
+                {
+                    ELOG("没有找到队列:%s", qname.c_str());
+                    return;
+                }
+                mes = it->second;
+            }
+
+            return mes->getable();
+        }
+        size_t total_count(const std::string &qname)
+        {
+            QueueMessage::ptr mes;
+            {
+                std::lock_guard<std::mutex> lock(_mutex);
+                auto it = _queue_mes.find(qname);
+                if (it == _queue_mes.end())
+                {
+                    ELOG("没有找到队列:%s", qname.c_str());
+                    return;
+                }
+                mes = it->second;
+            }
+
+            return mes->total_count();
+        }
+        size_t durable_count(const std::string &qname)
+        {
+            QueueMessage::ptr mes;
+            {
+                std::lock_guard<std::mutex> lock(_mutex);
+                auto it = _queue_mes.find(qname);
+                if (it == _queue_mes.end())
+                {
+                    ELOG("没有找到队列:%s", qname.c_str());
+                    return;
+                }
+                mes = it->second;
+            }
+
+            return mes->durable_count();
+        }
+        size_t waitack_count(const std::string &qname)
+        {
+            QueueMessage::ptr mes;
+            {
+                std::lock_guard<std::mutex> lock(_mutex);
+                auto it = _queue_mes.find(qname);
+                if (it == _queue_mes.end())
+                {
+                    ELOG("没有找到队列:%s", qname.c_str());
+                    return;
+                }
+                mes = it->second;
+            }
+
+            return mes->waitack_count();
+        }
+
+    private:
+        std::mutex _mutex;
+        std::string _basdir;
+        std::unordered_map<std::string, QueueMessage::ptr> _queue_mes;
+    };
 }
