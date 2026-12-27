@@ -242,21 +242,104 @@ namespace mymq
                 mes->mutable_payload()->mutable_properties()->set_delivery_mode(mode);
                 mes->mutable_payload()->mutable_properties()->set_routing_key("");
             }
-            std::lock_guard<std::mutex> lock(_mutex);
 
-            //判断消息是否需要持久化
-            if(mes->payload().properties().delivery_mode())
+            std::lock_guard<std::mutex> lock(_mutex);
+            // 判断消息是否需要持久化
+            if (mes->payload().properties().delivery_mode())
             {
-                
+                mes->mutable_payload()->set_valid('1');
             }
+
+            bool ret = _mapper.insert(mes);
+            if (ret == false)
+            {
+                ELOG("消息持久化失败");
+                return false;
+            }
+
+            _valid_count++;
+            _total_count++;
+            _durable_mes.insert(std::make_pair(mes->payload().properties().id(), mes));
+            return true;
         }
-        bool remove(const std::string &msg_id);
-        Messageptr front();
-        size_t push_count();    // 待推送消息数量
-        size_t total_count();   // 全部消息数量
-        size_t durable_count(); // 可持久化消息数量
-        size_t waitack_count(); // 待确认消息数量
-        void clear();           // 清除所有消息
+        // 删除后判断是否要进行垃圾回收
+        bool remove(const std::string &msg_id)
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            auto it = _waitack_mes.find(msg_id);
+            if (it == _waitack_mes.end())
+            {
+                DLOG("没有找到要删除的消息id：%s", msg_id.c_str());
+                return true;
+            }
+
+            // 检查消息是否是持久化信息
+            if (it->second->payload().properties().delivery_mode() == DeliveryMode::DURABLE)
+            {
+                _durable_mes.erase(msg_id);
+                _valid_count--;
+                _mapper.remove(it->second);
+                // 判断是否要进行垃圾回收
+                gc();
+            }
+            _waitack_mes.erase(msg_id);
+            return true;
+        }
+        Messageptr front()
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            if (_mes.size() == 0)
+            {
+                return Messageptr();
+            }
+
+            Messageptr mes = _mes.front();
+            _mes.pop_front();
+            _waitack_mes.insert(std::make_pair(mes->payload().properties().id(), mes));
+            return mes;
+        }
+        size_t push_count()   // 待推送消息数量
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            return _mes.size();
+        }
+        size_t total_count()   // 全部消息数量
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            return _total_count;
+        }
+        size_t durable_count() // 可持久化消息数量
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            return _durable_mes.size();
+        }
+        size_t waitack_count() // 待确认消息数量
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            return _waitack_mes.size();
+        }
+        void clear()           // 清除所有消息
+        {
+            std::lock_guard<std::mutex> lock(_mutex);
+            _mapper.removeMsgFile();
+            _mes.clear();
+            _durable_mes.clear();
+            _waitack_mes.clear();
+            _total_count=0;
+            _valid_count=0;
+        }
+    private:
+        //消息总量大于2000并且有效消息占比小于百分之50进行垃圾回收
+        bool GcCheck()
+        {
+            if(_total_count>=2000 && (_valid_count/_total_count)*100 <50)
+                return true;
+            return false;
+        }
+        void gc() // 垃圾回收
+        {
+            
+        }
     private:
         std::mutex _mutex;
         std::string _qname;
@@ -267,4 +350,5 @@ namespace mymq
         std::unordered_map<std::string, Messageptr> _durable_mes; // 持久化消息hash
         std::unordered_map<std::string, Messageptr> _waitack_mes; // 待确认消息hash
     };
+
 }
