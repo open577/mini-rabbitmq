@@ -1,4 +1,5 @@
-#pragma once
+#ifndef _MQ_QUEUE_
+#define _MQ_QUEUE_
 #include "../mqcommon/mes.pb.h"
 #include "../mqcommon/mq_split.h"
 #include "../mqcommon/mq_mylog.h"
@@ -24,7 +25,7 @@ namespace mymq
         bool _exclusive; // 是否独占
         bool _auto_delete;
         std::unordered_map<std::string, std::string> _args;
-
+        MsgQueue(){}
         MsgQueue(const std::string &name, bool durable, bool exclusive, bool auto_delete,
                  std::unordered_map<std::string, std::string> &args)
             : _name(name), _durable(durable), _exclusive(exclusive), _auto_delete(auto_delete),
@@ -66,8 +67,10 @@ namespace mymq
             std::string path = File::parentdir(db_name);
             // 创建文件路径
             File::createdir(path);
+            _sql_helper.open();
             // 创建表
             File::createfile(db_name);
+            createTable();
         }
 
         void createTable()
@@ -106,8 +109,9 @@ namespace mymq
         QueueMap recovery()
         {
             QueueMap result;
-            const std::string sql = "select name,durable,exclusive,auto_delete,agrs from queue_table;";
+            const std::string sql = "select name,durable,exclusive,auto_delete,args from queue_table;";
             _sql_helper.exce(sql, selectCallback, &result);
+            return result;
         }
 
     private:
@@ -133,6 +137,7 @@ namespace mymq
     class MsgQueueManager
     {
     public:
+        using ptr=std::shared_ptr<MsgQueueManager>;
         MsgQueueManager(const std::string &dbname) : _mapper(dbname)
         {
             _msg_queue = _mapper.recovery();
@@ -169,7 +174,7 @@ namespace mymq
             auto it = _msg_queue.find(name);
             if (it == _msg_queue.end())
             {
-                ILOG("%s 该队列不存在 无法进行删除");
+                ILOG("%s 该队列不存在 无法进行删除",name.c_str());
                 return false;
             }
             _msg_queue.erase(it);
@@ -182,7 +187,7 @@ namespace mymq
             auto it = _msg_queue.find(name);
             if (it == _msg_queue.end())
             {
-                ILOG("%s 该队列不存在");
+                ILOG("%s 该队列不存在",name.c_str());
                 return MsgQueue::ptr();
             }
             return it->second;
@@ -222,3 +227,4 @@ namespace mymq
         MsgQueueMapper _mapper;
     };
 }
+#endif

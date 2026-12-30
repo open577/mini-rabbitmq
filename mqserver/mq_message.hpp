@@ -1,4 +1,5 @@
-#pragma once
+#ifndef _MQ_MES_
+#define _MQ_MES_
 #include "../mqcommon/mes.pb.h"
 #include "../mqcommon/mq_split.h"
 #include "../mqcommon/mq_mylog.h"
@@ -537,3 +538,4 @@ namespace mymq
         std::unordered_map<std::string, QueueMessage::ptr> _queue_mes;
     };
 }
+#endif

@@ -1,3 +1,5 @@
+#ifndef _MQ_BIND_
+#define _MQ_BIND_
 #include "../mqcommon/mq_sqlite.h"
 #include "../mqcommon/mq_file.h"
 #include "../mqcommon/mq_mylog.h"
@@ -233,3 +235,4 @@ namespace mymq
         BindingMapper _mapper;
     };
 }
+#endif

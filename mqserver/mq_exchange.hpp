@@ -1,4 +1,5 @@
-#pragma once
+#ifndef _MQ_EXCH_
+#define _MQ_EXCH_
 #include "../mqcommon/mq_mylog.h"
 #include "../mqcommon/mq_sqlite.h"
 #include "../mqcommon/mes.pb.h"
@@ -230,3 +231,4 @@ namespace mymq
     };
 
 }
+#endif
