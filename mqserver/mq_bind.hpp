@@ -118,6 +118,7 @@ namespace mymq
     class BindingManager
     {
     public:
+        using ptr=std::shared_ptr<BindingManager>;
         BindingManager(const std::string &dbname) : _mapper(dbname)
         {
             _bindings = _mapper.recovery();
