@@ -41,13 +41,14 @@ namespace mymq
         {
             std::string path = File::parentdir(name);
             File::createdir(path);
-            File::createdir(name);
+            _sql_helper.open();
+            File::createfile(name);
             createTable();
         }
 
         void createTable()
         {
-            const std::string sql = "create table if not exists binding_table(exchange_name varchar(32),msgqueue_name varchar(32),binding_key varchar(128));)";
+            const std::string sql = "create table if not exists binding_table(exchange_name varchar(32),msgqueue_name varchar(32),binding_key varchar(128));";
             assert(_sql_helper.exce(sql, nullptr, nullptr));
         }
 
@@ -63,7 +64,7 @@ namespace mymq
             ss << "insert into binding_table values(";
             ss << "'" << bind->_exchange_name << "',";
             ss << "'" << bind->_queue_name << "',";
-            ss << "'" << bind->_binding_key << ");";
+            ss << "'" << bind->_binding_key << "');";
             return _sql_helper.exce(ss.str(), nullptr, nullptr);
         }
 
@@ -118,7 +119,7 @@ namespace mymq
     class BindingManager
     {
     public:
-        using ptr=std::shared_ptr<BindingManager>;
+        using ptr = std::shared_ptr<BindingManager>;
         BindingManager(const std::string &dbname) : _mapper(dbname)
         {
             _bindings = _mapper.recovery();
@@ -134,11 +135,14 @@ namespace mymq
             if (durable == true)
             {
                 if (!_mapper.insert(bind))
+                {
                     DLOG("新增队列失败");
-                return false;
+                    return false;
+                }
             }
             MsgQueueBindingMap &binding = _bindings[ename];
-            _bindings.insert(std::make_pair(ename, binding));
+            // binding[qname]=bind;
+            binding.insert(std::make_pair(qname, bind));
             return true;
         }
 
@@ -213,10 +217,10 @@ namespace mymq
             }
             return true;
         }
-        size_t size()//所有消息队列个数（每一个交换机里面有多个消息队列）
+        size_t size() // 所有消息队列个数（每一个交换机里面有多个消息队列）
         {
             size_t total_size = 0;
-            std::unique_lock<std::mutex> lock(_mutex); 
+            std::unique_lock<std::mutex> lock(_mutex);
             for (auto start = _bindings.begin(); start != _bindings.end(); ++start)
             {
                 total_size += start->second.size();
