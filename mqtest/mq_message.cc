@@ -13,21 +13,7 @@ public:
 //   virtual void TearDown() override { mmp->clear(); }
 };
 
-// TEST(gtest,mesmanager)
-// {
-//     mmp->initQueueMessage(("queue1"));
-//     mmp->insert("queue1",nullptr,"hello word1",true);
-//     mmp->insert("queue1",nullptr,"hello word2",true);
-//     mmp->insert("queue1",nullptr,"hello word3",true);
-//     ASSERT_EQ((mmp->total_count("queue1")), 3);
-// }
 
-// TEST(gtest,deletemessage)
-// {
-//     msm->destroyQueueMessage("queue1");
-//     ASSERT_EQ((msm->total_count("queue1")), 0);
-
-// }
 
 // TEST(message_test, insert_test) {
 //   mmp->initQueueMessage(("queue1"));
