@@ -70,7 +70,7 @@ namespace mymq
         {
             return _bmp->getExchangeBindings(ename);
         }
-        bool basicPublic(const std::string &qname, const BasicProperties *bp, const std::string &body, bool durable)
+        bool basicPublic(const std::string &qname, const BasicProperties *bp, const std::string &body, mymq::DeliveryMode durable)
         {
             MsgQueue::ptr msgque=_mqmp->selectQueue(qname);
             if(msgque.get()==nullptr)
