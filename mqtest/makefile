@@ -1,4 +1,4 @@
-all:exchangetest queuetest bindtest messagetest hosttest
+all:exchangetest queuetest bindtest messagetest hosttest routetest
 exchangetest:mq_exchange.cc ../mqcommon/mes.pb.cc
 	g++ -o $@ $^ -std=c++11 -lsqlite3 -lprotobuf -lgtest -lpthread -lgtest_main
 queuetest:mq_queue.cc ../mqcommon/mes.pb.cc
@@ -9,5 +9,7 @@ messagetest:mq_message.cc ../mqcommon/mes.pb.cc
 	g++ -o $@ $^ -std=c++11 -lsqlite3 -lprotobuf -lgtest -lpthread -lgtest_main
 hosttest:mq_host.cc ../mqcommon/mes.pb.cc
 	g++ -o $@ $^ -std=c++11 -lsqlite3 -lprotobuf -lgtest -lpthread -lgtest_main
+routetest:mq_route.cc ../mqcommon/mes.pb.cc
+	g++ -o $@ $^ -std=c++11 -lsqlite3 -lprotobuf -lgtest -lpthread -lgtest_main
 clean:
-	exchangetest queuetest bindtest messagetest hosttest
+	exchangetest queuetest bindtest messagetest hosttest routetest
