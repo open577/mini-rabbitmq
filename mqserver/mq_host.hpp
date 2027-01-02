@@ -6,12 +6,15 @@
 #include "mq_queue.hpp"
 #include "mq_message.hpp"
 
+#include <memory>
+
 namespace mymq
 {
     class VirtualHost
     {
     public:
-        VirtualHost(const std::string &honame, std::string &basedir, const std::string &dbname)
+        using ptr=std::shared_ptr<VirtualHost>;
+        VirtualHost(const std::string &honame, const std::string &basedir, const std::string &dbname)
             : _honame(honame), _emp(std::make_shared<ExchangeManager>(dbname)), _bmp(std::make_shared<BindingManager>(dbname)), _mqmp(std::make_shared<MsgQueueManager>(dbname)), _mmp(std::make_shared<MessageManager>(basedir))
         {
             QueueMap que = _mqmp->allQueues();
@@ -24,7 +27,8 @@ namespace mymq
                             mymq::ExchangeType type,
                             bool durable,
                             bool auto_delete,
-                            google::protobuf::Map<std::string, std::string> &args)
+                            // 
+                             std::unordered_map<std::string,std::string> args)
         {
             return _emp->declearExchange(name, type, durable, auto_delete, args);
         }
@@ -61,6 +65,7 @@ namespace mymq
                 return false;
             }
             _bmp->bind(ename, qname, key, exchange->_durable && queue->_durable);
+            return true;
         }
         void UnBind(const std::string &ename, const std::string &qname)
         {
@@ -70,7 +75,21 @@ namespace mymq
         {
             return _bmp->getExchangeBindings(ename);
         }
-        bool basicPublic(const std::string &qname, const BasicProperties *bp, const std::string &body, mymq::DeliveryMode durable)
+
+        bool existsBinding(const std::string &ename,const std::string &qname)
+        {
+            return _bmp->exists(ename,qname);
+        }
+        bool existsExchange(const std::string ename)
+        {
+            return _emp->exists(ename);
+        }
+
+        bool existsQueue(const std::string &qname)
+        {
+            return _mqmp->exists(qname);
+        }
+        bool basicPublish(const std::string &qname, const BasicProperties *bp, const std::string &body, mymq::DeliveryMode durable)
         {
             MsgQueue::ptr msgque=_mqmp->selectQueue(qname);
             if(msgque.get()==nullptr)
@@ -79,6 +98,7 @@ namespace mymq
                 return false;
             }
             _mmp->insert(qname,bp,body,durable);
+            return true;
         }
         Messageptr basicConsume(const std::string &qname)
         {

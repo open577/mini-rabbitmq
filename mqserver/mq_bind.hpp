@@ -42,7 +42,7 @@ namespace mymq
             std::string path = File::parentdir(name);
             File::createdir(path);
             _sql_helper.open();
-            File::createfile(name);
+            // File::createfile(name);
             createTable();
         }
 

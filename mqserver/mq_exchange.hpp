@@ -21,7 +21,9 @@ namespace mymq
 
         using ptr = std::shared_ptr<Exchange>;
         Exchange(const std::string &name, ExchangeType &type, bool durable, bool auto_delete,
-                 const google::protobuf::Map<std::string, std::string> &args)
+                //  const google::protobuf::Map<std::string, std::string> &args)
+                const std::unordered_map<std::string,std::string>  args
+            )
             : _name(name), _type(type), _durable(durable), _auto_delete(auto_delete), _args(args) {}
 
         // args存储键值对，在存储数据库的时候，会组织一个格式字符串进行存储 key=val&key=val....
@@ -53,8 +55,8 @@ namespace mymq
         ExchangeType _type;
         bool _durable;
         bool _auto_delete;
-        // std::unordered_map<std::string, std::string> _args;
-        google::protobuf::Map<std::string, std::string> _args;
+        std::unordered_map<std::string, std::string> _args;
+        // google::protobuf::Map<std::string, std::string> _args;
     };
 
     using Exchangemap = std::unordered_map<std::string, Exchange::ptr>;
@@ -68,7 +70,7 @@ namespace mymq
             File::createdir(path);
 
             // 创建文件
-            File::createfile(db_name);
+            // File::createfile(db_name);
             // 创建表
             cerateTable();
         }
@@ -169,7 +171,10 @@ namespace mymq
                              mymq::ExchangeType type,
                              bool durable,
                              bool auto_delete,
-                             google::protobuf::Map<std::string, std::string> &args)
+                            //google::protobuf::Map<std::string, std::string> &args)
+                            std::unordered_map<std::string,std::string> args
+                        )
+
         {
             std::lock_guard<std::mutex> lock(_mutex);
             auto it = _exchange.find(name);
@@ -222,6 +227,14 @@ namespace mymq
             std::lock_guard<std::mutex> lock(_mutex);
             _mapper.removeTable();
             _exchange.clear();
+        }
+
+        bool exists(const std::string &ename)
+        {
+            auto it=_exchange.find(ename);
+            if(it==_exchange.end())
+                return false;
+            return true;
         }
 
     private:

@@ -69,7 +69,7 @@ namespace mymq
             File::createdir(path);
             _sql_helper.open();
             // 创建表
-            File::createfile(db_name);
+            // File::createfile(db_name);
             createTable();
         }
 
