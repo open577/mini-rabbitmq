@@ -158,6 +158,7 @@ private:
       ELOG("写入文件 %s 失败", _data_file.c_str());
       return false;
     }
+    filesize += sizeof(size_t);
 
     // 正文内容
     ret = helper.write(mes.c_str(), filesize + sizeof(size_t), meslen);
@@ -167,8 +168,7 @@ private:
     }
 
     // 同步内存
-    filesize += sizeof(size_t);
-    // filesize += mes.size();
+    filesize += mes.size();
     message->set_offset(filesize);
     message->set_length(mes.size());
     return true;
