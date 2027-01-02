@@ -19,8 +19,8 @@ public:
 
 TEST(gtest,exchange_test)
 {
-    // std::unordered_map<std::string, std::string> map;
-    google::protobuf::Map<std::string, std::string> map;
+    std::unordered_map<std::string, std::string> map;
+    // google::protobuf::Map<std::string, std::string> map;
     emp->declearExchange("exchange1", mymq::ExchangeType::DIRECT, true, false, map);
     emp->declearExchange("exchange2", mymq::ExchangeType::DIRECT, true, false, map);
     emp->declearExchange("exchange3", mymq::ExchangeType::DIRECT, true, false, map);
