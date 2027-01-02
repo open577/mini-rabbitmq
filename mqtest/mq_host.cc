@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 // google::protobuf::Map<std::string,std::string>
+
 // map=google::protobuf::Map<std::string,std::string>();
 std::unordered_map<std::string, std::string> map = std::unordered_map<std::string, std::string>();
 mymq::VirtualHost::ptr _host;

@@ -69,6 +69,7 @@ namespace mymq
             // 先创建文件夹
             File::createdir(path);
 
+            _sql_helper.open();
             // 创建文件
             // File::createfile(db_name);
             // 创建表
