@@ -4,7 +4,7 @@
 
 mymq::BindingManager::ptr bmp;
 
-class QueueTest : public testing::Environment
+class BindTest : public testing::Environment
 {
 public:
     virtual void SetUp() override
@@ -62,6 +62,6 @@ TEST(gtest,bind)
 int main(int argc,char *argv[])
 {
     testing::InitGoogleTest(&argc,argv);
-    testing::AddGlobalTestEnvironment(new QueueTest);
+    testing::AddGlobalTestEnvironment(new BindTest);
     return  RUN_ALL_TESTS();
 }
